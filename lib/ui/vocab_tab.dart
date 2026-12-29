@@ -6,6 +6,7 @@ import '../data/vocab_store.dart';
 import '../models/vocabulary_word.dart';
 import '../services/api_service.dart';
 import 'bucket_study_screen.dart';
+import 'library_search.dart';
 
 class VocabTab extends StatefulWidget {
   const VocabTab({
@@ -27,6 +28,14 @@ class _VocabTabState extends State<VocabTab> {
   bool _syncing = false;
   String? _error;
 
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -41,7 +50,7 @@ class _VocabTabState extends State<VocabTab> {
   }
 
   // Manual sync — pulls incremental changes (or full list on first run)
-  // and persists them locally. Called by the sync FAB and pull-to-refresh.
+  // and persists them locally. Called by the sync button and pull-to-refresh.
   // To add a once-per-day gate later, check vocabStore.lastSyncedAt here.
   Future<void> _syncFromServer() async {
     if (_syncing) return;
@@ -208,48 +217,16 @@ class _VocabTabState extends State<VocabTab> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (_words.isNotEmpty)
-            FloatingActionButton.small(
-              heroTag: 'study_vocab',
-              onPressed: _startStudy,
-              tooltip: 'Study all',
-              backgroundColor: Colors.green,
-              foregroundColor: Colors.white,
-              child: const Icon(Icons.play_arrow_rounded),
+      floatingActionButton: MediaQuery.viewInsetsOf(context).bottom > 0
+          ? null
+          : FloatingActionButton.extended(
+              heroTag: 'add_vocab',
+              onPressed: _openAddDialog,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add Word'),
+              backgroundColor: cs.primary,
+              foregroundColor: cs.onPrimary,
             ),
-          const SizedBox(height: 8),
-          FloatingActionButton.small(
-            heroTag: 'sync_vocab',
-            onPressed: _syncing ? null : _syncFromServer,
-            tooltip: 'Sync with server',
-            backgroundColor: cs.tertiary,
-            foregroundColor: Colors.white,
-            child: _syncing
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.sync_rounded),
-          ),
-          const SizedBox(height: 10),
-          FloatingActionButton.extended(
-            heroTag: 'add_vocab',
-            onPressed: _openAddDialog,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add Word'),
-            backgroundColor: cs.primary,
-            foregroundColor: Colors.white,
-          ),
-        ],
-      ),
       body: RefreshIndicator(onRefresh: _syncFromServer, child: _buildBody()),
     );
   }
@@ -271,7 +248,7 @@ class _VocabTabState extends State<VocabTab> {
               Icon(
                 Icons.wifi_off_rounded,
                 size: 48,
-                color: cs.onSurfaceVariant.withOpacity(0.4),
+                color: cs.onSurfaceVariant.withValues(alpha: 0.4),
               ),
               const SizedBox(height: 12),
               Text(_error!, textAlign: TextAlign.center),
@@ -293,7 +270,7 @@ class _VocabTabState extends State<VocabTab> {
             Icon(
               Icons.translate_outlined,
               size: 64,
-              color: cs.primary.withOpacity(0.3),
+              color: cs.primary.withValues(alpha: 0.3),
             ),
             const SizedBox(height: 16),
             Text(
@@ -309,42 +286,87 @@ class _VocabTabState extends State<VocabTab> {
                 context,
               ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
             ),
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: _syncFromServer,
+              icon: const Icon(Icons.sync_rounded),
+              label: const Text('Sync with server'),
+            ),
           ],
         ),
       );
     }
-    return Column(
-      children: [
-        // Thin progress bar while a background sync runs over cached data
-        if (_syncing) const LinearProgressIndicator(minHeight: 2),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-          child: Row(
-            children: [
-              Icon(
-                Icons.cloud_done_outlined,
-                size: 12,
-                color: cs.onSurfaceVariant.withOpacity(0.45),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                _formatLastSync(),
-                style: TextStyle(
-                  fontSize: 11,
-                  color: cs.onSurfaceVariant.withOpacity(0.45),
+    final query = _search.text.trim().toLowerCase();
+    final matches = query.isEmpty
+        ? _words
+        : _words
+              .where(
+                (w) =>
+                    w.word.toLowerCase().contains(query) ||
+                    w.meaning.toLowerCase().contains(query),
+              )
+              .toList();
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      slivers: [
+        if (_syncing)
+          const SliverToBoxAdapter(
+            child: LinearProgressIndicator(minHeight: 2),
+          ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+            child: Column(
+              children: [
+                LibrarySearch(
+                  controller: _search,
+                  hint: 'Search vocabulary',
+                  onChanged: (_) => setState(() {}),
                 ),
-              ),
-            ],
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Sync with server',
+                      onPressed: _syncing ? null : _syncFromServer,
+                      icon: const Icon(Icons.sync_rounded),
+                    ),
+                    Expanded(
+                      child: Text(
+                        _syncing ? 'Syncing…' : _formatLastSync(),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _startStudy,
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: const Text('Study all'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-            itemCount: _words.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 10),
+        if (matches.isEmpty)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('No matching words', textAlign: TextAlign.center),
+            ),
+          ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+          sliver: SliverList.separated(
+            itemCount: matches.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, i) {
-              final w = _words[i];
+              final w = matches[i];
               return _VocabWordTile(
+                key: ValueKey(w.id),
                 word: w,
                 onRemember: () => _markRemembered(w),
                 onAbandon: () => _abandon(w),
@@ -361,6 +383,7 @@ class _VocabTabState extends State<VocabTab> {
 
 class _VocabWordTile extends StatefulWidget {
   const _VocabWordTile({
+    super.key,
     required this.word,
     required this.onRemember,
     required this.onAbandon,
@@ -438,7 +461,7 @@ class _VocabWordTileState extends State<_VocabWordTile> {
                             size: 18,
                             color: _speaking
                                 ? cs.error
-                                : cs.primary.withOpacity(0.7),
+                                : cs.primary.withValues(alpha: 0.7),
                           ),
                         ),
                         if (reviewSoon) ...[
@@ -449,7 +472,7 @@ class _VocabWordTileState extends State<_VocabWordTile> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: cs.primary.withOpacity(0.1),
+                              color: cs.primary.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
@@ -480,7 +503,7 @@ class _VocabWordTileState extends State<_VocabWordTile> {
                         '${widget.word.sourceType ?? ''} · ${widget.word.source}',
                         style: TextStyle(
                           fontSize: 11,
-                          color: cs.onSurfaceVariant.withOpacity(0.6),
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.6),
                         ),
                       ),
                     ],
@@ -579,97 +602,100 @@ class _AddWordSheetState extends State<_AddWordSheet> {
         right: 20,
         top: 16,
       ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: cs.onSurfaceVariant.withOpacity(0.3),
-                  borderRadius: BorderRadius.circular(4),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Add Word',
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 18),
-            TextFormField(
-              controller: _wordCtrl,
-              decoration: const InputDecoration(labelText: 'Word *'),
-              textInputAction: TextInputAction.next,
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Enter the word' : null,
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _meaningCtrl,
-              decoration: const InputDecoration(labelText: 'Meaning *'),
-              maxLines: 3,
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Enter the meaning' : null,
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _sourceTypeCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Type (e.g. book)',
-                    ),
-                    textInputAction: TextInputAction.next,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextFormField(
-                    controller: _sourceCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Source title',
-                    ),
-                    textInputAction: TextInputAction.done,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: _loading
-                  ? null
-                  : () async {
-                      if (!_formKey.currentState!.validate()) return;
-                      setState(() => _loading = true);
-                      await widget.onSubmit(
-                        _wordCtrl.text.trim(),
-                        _meaningCtrl.text.trim(),
-                        _sourceTypeCtrl.text.trim(),
-                        _sourceCtrl.text.trim(),
-                      );
-                      if (mounted) setState(() => _loading = false);
-                    },
-              child: _loading
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+              const SizedBox(height: 14),
+              Text(
+                'Add Word',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              TextFormField(
+                controller: _wordCtrl,
+                decoration: const InputDecoration(labelText: 'Word *'),
+                textInputAction: TextInputAction.next,
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Enter the word' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _meaningCtrl,
+                decoration: const InputDecoration(labelText: 'Meaning *'),
+                maxLines: 3,
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'Enter the meaning'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _sourceTypeCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Type (e.g. book)',
                       ),
-                    )
-                  : const Text('Save'),
-            ),
-          ],
+                      textInputAction: TextInputAction.next,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _sourceCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Source title',
+                      ),
+                      textInputAction: TextInputAction.done,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _loading
+                    ? null
+                    : () async {
+                        if (!_formKey.currentState!.validate()) return;
+                        setState(() => _loading = true);
+                        await widget.onSubmit(
+                          _wordCtrl.text.trim(),
+                          _meaningCtrl.text.trim(),
+                          _sourceTypeCtrl.text.trim(),
+                          _sourceCtrl.text.trim(),
+                        );
+                        if (mounted) setState(() => _loading = false);
+                      },
+                child: _loading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Save'),
+              ),
+            ],
+          ),
         ),
       ),
     );
