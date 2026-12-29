@@ -7,6 +7,7 @@ import '../data/card_store.dart';
 import '../models/flashcard.dart';
 import '../services/api_service.dart';
 import 'bucket_study_screen.dart';
+import 'library_search.dart';
 
 const _kLastBucketId = 'last_bucket_id';
 const _kLastBucketName = 'last_bucket_name';
@@ -30,6 +31,14 @@ class _CardsTabState extends State<CardsTab> {
   String? _continueBucketName;
   bool _loadingContinue = true;
   bool _studyLoading = false;
+
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -133,16 +142,29 @@ class _CardsTabState extends State<CardsTab> {
       builder: (context, _) {
         final cards = store.cards;
         final dueCards = store.dueCards();
+        final query = _search.text.trim().toLowerCase();
+        final matches = query.isEmpty
+            ? cards
+            : cards
+                  .where(
+                    (card) =>
+                        card.front.toLowerCase().contains(query) ||
+                        card.back.toLowerCase().contains(query),
+                  )
+                  .toList();
         return Scaffold(
           backgroundColor: Colors.transparent,
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _openEditor(context, store),
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('New Card'),
-            backgroundColor: cs.primary,
-            foregroundColor: Colors.white,
-          ),
+          floatingActionButton: MediaQuery.viewInsetsOf(context).bottom > 0
+              ? null
+              : FloatingActionButton.extended(
+                  onPressed: () => _openEditor(context, store),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('New Card'),
+                  backgroundColor: cs.primary,
+                  foregroundColor: cs.onPrimary,
+                ),
           body: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             physics: const BouncingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),
@@ -178,6 +200,12 @@ class _CardsTabState extends State<CardsTab> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 52),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
                             onPressed: () =>
                                 _startLocalStudy('All Cards', cards),
                             icon: const Icon(Icons.library_books_outlined),
@@ -199,7 +227,7 @@ class _CardsTabState extends State<CardsTab> {
                         Icon(
                           Icons.style_outlined,
                           size: 64,
-                          color: cs.primary.withOpacity(0.35),
+                          color: cs.primary.withValues(alpha: 0.35),
                         ),
                         const SizedBox(height: 16),
                         Text(
@@ -209,7 +237,7 @@ class _CardsTabState extends State<CardsTab> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Tap + below to create your first flashcard',
+                          'Tap New Card to create your first flashcard',
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: cs.onSurfaceVariant),
                         ),
@@ -218,52 +246,34 @@ class _CardsTabState extends State<CardsTab> {
                   ),
                 )
               else ...[
-                // Section header
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 24, 16, 10),
-                    child: Row(
-                      children: [
-                        Text(
-                          'MY CARDS',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: cs.onSurfaceVariant,
-                                letterSpacing: 1.2,
-                                fontWeight: FontWeight.w700,
-                              ),
-                        ),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.primary.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            '${cards.length}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: cs.primary,
-                            ),
-                          ),
-                        ),
-                      ],
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                    child: LibrarySearch(
+                      controller: _search,
+                      hint: 'Search cards',
+                      onChanged: (_) => setState(() {}),
                     ),
                   ),
                 ),
+                if (matches.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'No matching cards',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
                 // Card list
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
                   sliver: SliverList.separated(
-                    itemCount: cards.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemCount: matches.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
-                      final card = cards[index];
+                      final card = matches[index];
                       return _CardTile(
                         card: card,
                         onTap: () => _openEditor(context, store, card: card),
@@ -358,7 +368,7 @@ class _ContinueLearningCard extends StatelessWidget {
       return Container(
         height: 100,
         decoration: BoxDecoration(
-          color: cs.primary.withOpacity(0.08),
+          color: cs.primary.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(22),
         ),
         child: const Center(
@@ -379,14 +389,14 @@ class _ContinueLearningCard extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [cs.primary, Color.lerp(cs.primary, cs.tertiary, 0.55)!],
+            colors: const [Color(0xff5140c8), Color(0xff7641bb)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(22),
           boxShadow: [
             BoxShadow(
-              color: cs.primary.withOpacity(0.35),
+              color: cs.primary.withValues(alpha: 0.35),
               blurRadius: 24,
               offset: const Offset(0, 8),
             ),
@@ -398,7 +408,7 @@ class _ContinueLearningCard extends StatelessWidget {
               width: 52,
               height: 52,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: studyLoading
@@ -518,7 +528,7 @@ class _CardTile extends StatelessWidget {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: cs.primary.withOpacity(0.12),
+                    color: cs.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
@@ -536,6 +546,7 @@ class _CardTile extends StatelessWidget {
                   color: cs.onSurfaceVariant,
                   size: 20,
                 ),
+                tooltip: 'Delete card',
                 onPressed: onDelete,
                 splashRadius: 20,
               ),
@@ -590,71 +601,73 @@ class _CardEditorSheetState extends State<_CardEditorSheet> {
         right: 20,
         top: 20,
       ),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: cs.onSurfaceVariant.withOpacity(0.3),
-                  borderRadius: BorderRadius.circular(4),
+      child: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              widget.card == null ? 'New Card' : 'Edit Card',
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            TextFormField(
-              controller: _front,
-              decoration: const InputDecoration(labelText: 'Front side'),
-              maxLines: null,
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Enter front text' : null,
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _back,
-              decoration: const InputDecoration(labelText: 'Back side'),
-              maxLines: null,
-              validator: (v) =>
-                  (v == null || v.trim().isEmpty) ? 'Enter back text' : null,
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: _loading
-                  ? null
-                  : () async {
-                      if (!_formKey.currentState!.validate()) return;
-                      setState(() => _loading = true);
-                      await widget.onSubmit(
-                        _front.text.trim(),
-                        _back.text.trim(),
-                      );
-                      if (mounted) setState(() => _loading = false);
-                    },
-              child: _loading
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('Save'),
-            ),
-          ],
+              const SizedBox(height: 16),
+              Text(
+                widget.card == null ? 'New Card' : 'Edit Card',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              TextFormField(
+                controller: _front,
+                decoration: const InputDecoration(labelText: 'Front side'),
+                maxLines: null,
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Enter front text' : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _back,
+                decoration: const InputDecoration(labelText: 'Back side'),
+                maxLines: null,
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Enter back text' : null,
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _loading
+                    ? null
+                    : () async {
+                        if (!_formKey.currentState!.validate()) return;
+                        setState(() => _loading = true);
+                        await widget.onSubmit(
+                          _front.text.trim(),
+                          _back.text.trim(),
+                        );
+                        if (mounted) setState(() => _loading = false);
+                      },
+                child: _loading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Save'),
+              ),
+            ],
+          ),
         ),
       ),
     );

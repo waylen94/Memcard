@@ -52,7 +52,7 @@ class MainApp extends StatelessWidget {
 
   static ThemeData _buildTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    const seed = Color(0xFF6C63FF); // vibrant purple
+    const seed = Color(0xFF5844CE); // vibrant purple
     final cs = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
     return ThemeData(
       useMaterial3: true,
@@ -89,7 +89,7 @@ class MainApp extends StatelessWidget {
       navigationBarTheme: NavigationBarThemeData(
         elevation: 0,
         backgroundColor: isDark ? const Color(0xFF16162A) : Colors.white,
-        indicatorColor: seed.withOpacity(0.18),
+        indicatorColor: cs.primaryContainer,
         height: 68,
         labelTextStyle: WidgetStateProperty.all(
           const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
@@ -119,7 +119,7 @@ class MainApp extends StatelessWidget {
         style: FilledButton.styleFrom(
           backgroundColor: seed,
           foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(52),
+          minimumSize: const Size(64, 52),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -332,6 +332,7 @@ class _HomePageState extends State<HomePage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
+        centerTitle: false,
         title: Text(_titles[_index]),
         actions: [
           Padding(
@@ -340,7 +341,7 @@ class _HomePageState extends State<HomePage> {
               tooltip: 'Account',
               icon: CircleAvatar(
                 radius: 18,
-                backgroundColor: cs.primary.withOpacity(0.15),
+                backgroundColor: cs.primary.withValues(alpha: 0.15),
                 child: Icon(Icons.person_outline, color: cs.primary, size: 20),
               ),
               shape: RoundedRectangleBorder(
@@ -368,12 +369,12 @@ class _HomePageState extends State<HomePage> {
                   value: _AppMenuAction.logout,
                   child: Row(
                     children: [
-                      Icon(Icons.logout, color: cs.error),
+                      Icon(Icons.logout),
                       const SizedBox(width: 10),
                       Text(
                         'Sign out',
                         style: TextStyle(
-                          color: cs.error,
+                          color: cs.onSurface,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -385,23 +386,28 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _index,
-        children: [
-          CardsTab(
-            authProvider: widget.authProvider,
-            apiService: widget.apiService,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 800),
+          child: IndexedStack(
+            index: _index,
+            children: [
+              CardsTab(
+                authProvider: widget.authProvider,
+                apiService: widget.apiService,
+              ),
+              VocabTab(
+                authProvider: widget.authProvider,
+                apiService: widget.apiService,
+                vocabStore: widget.vocabStore,
+              ),
+              BucketsTab(
+                authProvider: widget.authProvider,
+                apiService: widget.apiService,
+              ),
+            ],
           ),
-          VocabTab(
-            authProvider: widget.authProvider,
-            apiService: widget.apiService,
-            vocabStore: widget.vocabStore,
-          ),
-          BucketsTab(
-            authProvider: widget.authProvider,
-            apiService: widget.apiService,
-          ),
-        ],
+        ),
       ),
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
@@ -410,12 +416,15 @@ class _HomePageState extends State<HomePage> {
             height: 0.5,
             thickness: 0.5,
             color: isDark
-                ? Colors.white.withOpacity(0.08)
-                : Colors.black.withOpacity(0.1),
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.black.withValues(alpha: 0.1),
           ),
           NavigationBar(
             selectedIndex: _index,
-            onDestinationSelected: (i) => setState(() => _index = i),
+            onDestinationSelected: (i) {
+              FocusScope.of(context).unfocus();
+              setState(() => _index = i);
+            },
             destinations: _destinations,
           ),
         ],
